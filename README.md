@@ -14,7 +14,7 @@
 ## ✅ Compatible versions
 
 - Minecraft Java: clients using the standard Java handshake and login-start packets (account verification is not performed)
-- Bedrock: basic RakNet discovery and connection handling; clients are disconnected before world login
+- Bedrock: NetherNet direct-address connections and legacy RakNet handling; clients are disconnected before world login. NetherNet LAN discovery is not supported yet.
 
 ## 🧰 Features
 
@@ -97,7 +97,7 @@ Configure both Java and Bedrock listeners in `sleepingSettings.yml`.
 | `serverName`                | The name of your server.<br>You can specify [colour codes](https://motd.gg) by using the `§` prefix.                                                                                                           | "SleepingServer, waiting for his prince..."     |
 | `serverMOTD`                | The MOTD to display for Minecraft Servers.<br>You can specify colour codes just as you can for `serverName`. Defaults to `serverName` if not set.                                                       | SleepingServer, waiting for his prince... [MOTD]      |
 | `serverPort`                | The port of your Java Edition server (0 to disable)                                                                                                                                                                                      | 25565                                           |
-| `bedrockPort`               | The port of your Bedrock Edition server (0 to disable)                                                                                                                                                                                   | 19132                                           |
+| `bedrockPort`               | The Bedrock port used for RakNet UDP and NetherNet HTTP signaling TCP (0 to disable)                                                                                                                                                    | 19132                                           |
 | `loginMessage`              | Message shown when the server is off and someone is trying to connect                                                                                                                                                                    | "...Waking server up, come back in a minute..." |
 | `maxPlayers`                | Maximum amount of players                                                                                                                                                                                                                | 20                                              |
 | `useNativeFiles`            | Use Minecraft `server.properties` to overwrite `serverPort`, `maxPlayers`, `useWhitelistFile`, and `useBlacklistFiles` properties                                                                                                        | false                                           |
@@ -124,6 +124,12 @@ Configure both Java and Bedrock listeners in `sleepingSettings.yml`.
 | `useBlacklistFiles`         | Use Minecraft `banned-ips.json` and `banned-players.json` to prevent players from waking up the server. Can be used together with `blackListedAddress` property                                                                          | false                                           |
 | `hideIpInLogs`              | Hide the ip from the remote player in the logs                                                                                                                                                                                           | false                                           |
 | `hideOnConnectionLogs`      | Hide 'A Prince has taken a quick peek' the logs                                                                                                                                                                                          | false                                           |
+
+NetherNet clients join by server address. The listener uses TCP and UDP on
+`bedrockPort`; WebRTC then negotiates UDP candidates that may require additional
+firewall or NAT access. NetherNet LAN discovery on UDP 7551 is not supported yet.
+The signing key is stored as `nethernet-identity.pem` in the working directory;
+keep this file between restarts so clients continue to trust the server.
 
 > Note: if you need to shutdown the program, simply input a `ctrl + c`, the program will shut down
 > normally afterwards

@@ -1,5 +1,14 @@
 import { AddressInfo } from "net";
 import { createSocket, Socket } from "dgram";
+import {
+  createPublicKey,
+  generateKeyPairSync,
+  verify as cryptoVerify,
+} from "crypto";
+import { mkdtempSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { Client, SignalStructure, SignalType } from "nethernet";
 import { SleepingBedrock } from "./sleepingBedrock";
 import { DefaultSettings } from "../sleepingSettings";
 import { Player } from "../sleepingTypes";
@@ -87,7 +96,12 @@ test("completes RakNet handshake, disconnects, and wakes the server", async () =
     resolvePlayer = resolve;
   });
   const settings = { ...DefaultSettings, bedrockPort: 0 };
-  const listener = new SleepingBedrock(settings, resolvePlayer);
+  const identityDirectory = mkdtempSync(join(tmpdir(), "sss-raknet-"));
+  const listener = new SleepingBedrock(
+    settings,
+    resolvePlayer,
+    join(identityDirectory, "nethernet-identity.pem"),
+  );
   const client = createSocket("udp4");
 
   try {
@@ -152,7 +166,11 @@ test("completes RakNet handshake, disconnects, and wakes the server", async () =
     const connectionRequest = Buffer.alloc(18);
     connectionRequest[0] = 0x09;
     connectionRequest.writeBigUInt64BE(requestTimestamp, 9);
-    await send(client, address.port, createFrameSet(0, 0, 0, connectionRequest));
+    await send(
+      client,
+      address.port,
+      createFrameSet(0, 0, 0, connectionRequest),
+    );
     const acceptedFrameSet = await accepted;
     expect(acceptedFrameSet[4]).toBe(0x60);
     expect(acceptedFrameSet.readUIntLE(7, 3)).toBe(0);
@@ -185,5 +203,118 @@ test("completes RakNet handshake, disconnects, and wakes the server", async () =
   } finally {
     client.close();
     await listener.close();
+    rmSync(identityDirectory, { recursive: true, force: true });
   }
 });
+
+test("accepts a NetherNet HTTP connection and wakes the server", async () => {
+  let resolvePlayer: (player: Player) => void = () => undefined;
+  const playerConnected = new Promise<Player>((resolve) => {
+    resolvePlayer = resolve;
+  });
+  const settings = { ...DefaultSettings, bedrockPort: 0 };
+  const identityDirectory = mkdtempSync(join(tmpdir(), "sss-nethernet-"));
+  const listener = new SleepingBedrock(
+    settings,
+    resolvePlayer,
+    join(identityDirectory, "nethernet-identity.pem"),
+  );
+  const { privateKey } = generateKeyPairSync("ec", {
+    namedCurve: "secp384r1",
+  });
+  let client: Client | undefined;
+
+  try {
+    await listener.init();
+    const address = listener["httpServer"]?.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${address.port}`;
+    const status = await fetch(`${origin}/v1/join`);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({
+      name: settings.serverName,
+      protocol: 2193,
+      maxPlayers: settings.maxPlayers,
+    });
+
+    client = new Client(0n, undefined, {
+      identity: { privateKey, token: "test.token.value" },
+      responseTimeoutMs: 10_000,
+    });
+    client.signalHandler = (signal) => {
+      if (signal.type !== SignalType.ConnectRequest) return;
+      void fetch(`${origin}/v1/join/${client?.networkId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/sdp" },
+        body: signal.data,
+      })
+        .then(async (response) => {
+          const answer = await response.text();
+          if (!response.ok) throw new Error(answer);
+          expectNetherNetIdentity(answer);
+          client?.handleSignal(
+            new SignalStructure(
+              SignalType.ConnectResponse,
+              signal.connectionId,
+              answer.replace(/^a=identity:[^\r\n]*(?:\r?\n)?/gm, ""),
+            ),
+          );
+        })
+        .catch((error: unknown) => client?.emit("error", error as Error));
+    };
+    const connected = new Promise<void>((resolve, reject) => {
+      client?.once("connected", () => resolve());
+      client?.once("error", reject);
+    });
+
+    client.connect();
+    await connected;
+    expect(await playerConnected).toMatchObject({
+      playerName: "A BedRock Player",
+      realUser: false,
+    });
+  } finally {
+    client?.close();
+    await listener.close();
+    rmSync(identityDirectory, { recursive: true, force: true });
+  }
+}, 20_000);
+
+const expectNetherNetIdentity = (description: string) => {
+  const identityLine = description
+    .split(/\r?\n/)
+    .find((line) => line.startsWith("a=identity:"));
+  expect(identityLine).toBeDefined();
+  const identity = JSON.parse(
+    Buffer.from(identityLine!.slice("a=identity:".length), "base64").toString(),
+  );
+  const assertion = JSON.parse(identity.assertion);
+  const [tokenHeader, tokenPayload, tokenSignature] =
+    assertion.token.split(".");
+  const claims = JSON.parse(Buffer.from(tokenPayload, "base64url").toString());
+  const publicKey = createPublicKey({ key: claims.cpk, format: "jwk" });
+  expect(
+    cryptoVerify(
+      "sha384",
+      Buffer.from(`${tokenHeader}.${tokenPayload}`),
+      { key: publicKey, dsaEncoding: "ieee-p1363" },
+      Buffer.from(tokenSignature, "base64url"),
+    ),
+  ).toBe(true);
+
+  const fingerprints = [
+    ...description.matchAll(/^a=fingerprint:(\S+)\s+(\S+)/gm),
+  ].map(([, algorithm, digest]) => ({ algorithm, digest }));
+  const [fingerprintHeader, , fingerprintSignature] =
+    assertion.fingerprints.split(".");
+  const fingerprintPayload = Buffer.from(
+    JSON.stringify({ fingerprint: fingerprints }),
+  ).toString("base64url");
+  expect(
+    cryptoVerify(
+      "sha384",
+      Buffer.from(`${fingerprintHeader}.${fingerprintPayload}`),
+      { key: publicKey, dsaEncoding: "ieee-p1363" },
+      Buffer.from(fingerprintSignature, "base64url"),
+    ),
+  ).toBe(true);
+};
