@@ -9,11 +9,13 @@ import {
 } from "./sleepingMcJavaParser";
 import {
   getFavIcon,
+  getLoginMessage,
   getMOTD,
   isAccessAllowed,
   ServerStatus,
 } from "../sleepingHelper";
 import { getLogger, LoggerType } from "../sleepingLogger";
+import { stripMiniMessage } from "../sleepingMiniMessage";
 import { ISleepingServer } from "../sleepingServerInterface";
 import { AccessFileSettings, Settings } from "../sleepingSettings";
 import { Player, PlayerConnectionCallBackType } from "../sleepingTypes";
@@ -125,7 +127,7 @@ export class SleepingMcJava implements ISleepingServer {
 
           const username = parseLoginStart(packet);
           if (username) {
-            this.onLogin(socket, username);
+            this.onLogin(socket, username, protocolVersion);
             return;
           }
           socket.destroy();
@@ -139,7 +141,7 @@ export class SleepingMcJava implements ISleepingServer {
     socket.on("error", () => undefined);
   };
 
-  onLogin = (socket: Socket, userName: string) => {
+  onLogin = (socket: Socket, userName: string, protocolVersion?: number) => {
     const player = Player.fromConnection(userName, socket.remoteAddress);
     const accessStatus = isAccessAllowed(
       player,
@@ -150,13 +152,18 @@ export class SleepingMcJava implements ISleepingServer {
       this.logger.info(
         `${player}:[${socket.remoteAddress}], rejected: ${accessStatus.reason}.`,
       );
-      this.sendLoginDisconnect(socket, "You are not on the guest list.");
+      this.sendLoginDisconnect(socket, {
+        text: "You are not on the guest list.",
+      });
       return;
     }
 
     if (this.isClosing) {
       this.logger.info(`Prince ${userName}, someone came before you...`);
-      this.sendLoginDisconnect(socket, this.settings.loginMessage);
+      this.sendLoginDisconnect(
+        socket,
+        getLoginMessage(this.settings, protocolVersion),
+      );
       return;
     }
     this.isClosing = true;
@@ -164,12 +171,17 @@ export class SleepingMcJava implements ISleepingServer {
     this.logger.info(
       `Prince [${userName}${this.getIp(socket)}] has come, time to wake up.`,
     );
-    this.logger.info(`Sending best regards ${this.settings.loginMessage}`);
+    this.logger.info(
+      `Sending best regards ${stripMiniMessage(this.settings.loginMessage)}`,
+    );
     socket.once("close", () => {
       this.logger.info(`[${player}] The prince is gone, for now`);
       this.playerConnectionCallBack(player);
     });
-    this.sendLoginDisconnect(socket, this.settings.loginMessage);
+    this.sendLoginDisconnect(
+      socket,
+      getLoginMessage(this.settings, protocolVersion),
+    );
   };
 
   private createStatusResponse(protocolVersion: number) {
@@ -179,15 +191,13 @@ export class SleepingMcJava implements ISleepingServer {
         protocol: protocolVersion,
       },
       players: { max: this.settings.maxPlayers, online: 0 },
-      description: getMOTD(this.settings, "json"),
+      description: getMOTD(this.settings, "json", false, protocolVersion),
       favicon: getFavIcon(this.settings),
     };
   }
 
-  private sendLoginDisconnect(socket: Socket, message: string) {
-    socket.end(
-      encodePacket(0, encodeString(JSON.stringify({ text: message }))),
-    );
+  private sendLoginDisconnect(socket: Socket, message: object) {
+    socket.end(encodePacket(0, encodeString(JSON.stringify(message))));
   }
 
   close = async () => {

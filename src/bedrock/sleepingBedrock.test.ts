@@ -86,7 +86,11 @@ test("completes RakNet handshake, disconnects, and wakes the server", async () =
   const playerConnected = new Promise<Player>((resolve) => {
     resolvePlayer = resolve;
   });
-  const settings = { ...DefaultSettings, bedrockPort: 0 };
+  const settings = {
+    ...DefaultSettings,
+    serverName: "<green>Bedrock</green> server",
+    bedrockPort: 0,
+  };
   const listener = new SleepingBedrock(settings, resolvePlayer);
   const client = createSocket("udp4");
 
@@ -108,13 +112,13 @@ test("completes RakNet handshake, disconnects, and wakes the server", async () =
     const motd = pongPacket.toString("utf8", 35, 35 + motdLength);
     expect(motd.split(";")).toEqual([
       "MCPE",
-      settings.serverName,
+      "Bedrock server",
       "748",
       "1.21.40",
       "0",
       String(settings.maxPlayers),
       expect.any(String),
-      settings.serverName,
+      "Bedrock server",
       "Survival",
       "1",
       String(settings.bedrockPort),

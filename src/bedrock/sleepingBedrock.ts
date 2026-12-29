@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { createSocket, RemoteInfo, Socket } from "dgram";
+import { stripMiniMessage } from "../sleepingMiniMessage";
 import { ISleepingServer } from "../sleepingServerInterface";
 import { Player, PlayerConnectionCallBackType } from "../sleepingTypes";
 import { Settings } from "../sleepingSettings";
@@ -93,7 +94,7 @@ export class SleepingBedrock implements ISleepingServer {
       createPong(
         packet.timestamp,
         this.serverGuid,
-        this.settings.serverName,
+        stripMiniMessage(this.settings.serverName),
         this.settings.maxPlayers,
         this.settings.bedrockPort ?? 0,
       ),
