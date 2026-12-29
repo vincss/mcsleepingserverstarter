@@ -95,13 +95,12 @@ export const getMOTD = (
   }
 
   const parsedMotd = textToJSON(motd);
-  const [rootComponent, ...extraComponents] = parsedMotd.extra;
-  const motdJson: (typeof parsedMotd.extra)[number] = rootComponent
-    ? {
-        ...rootComponent,
-        ...(extraComponents.length > 0 ? { extra: extraComponents } : {}),
-      }
-    : { text: motd };
+  // Children inherit their parent's style, so segments must stay siblings under
+  // an unstyled root for the reset code (§r) to work.
+  const motdJson: (typeof parsedMotd.extra)[number] =
+    parsedMotd.extra.length > 1
+      ? { text: "", extra: parsedMotd.extra }
+      : (parsedMotd.extra[0] ?? { text: motd });
   const normalizeComponent = (component: (typeof parsedMotd.extra)[number]) => {
     if ("color" in component && typeof component.color === "string") {
       component.color =
