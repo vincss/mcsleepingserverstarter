@@ -92,6 +92,8 @@ Configure both Java and Bedrock listeners in `sleepingSettings.yml`.
 
 ### SleepingServerStarter config
 
+`serverName`, `serverMOTD` and `loginMessage` support [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) tags and `§` colour codes, see [Text formatting](#text-formatting).
+
 | Setting                     | Description                                                                                                                                                                                                                              | Default value                                   |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `serverName`                | The name of your server.<br>You can specify [colour codes](https://motd.gg) by using the `§` prefix, or use [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) tags (see [Text formatting](#text-formatting)).                                                                                                           | "SleepingServer, waiting for his prince..."     |
