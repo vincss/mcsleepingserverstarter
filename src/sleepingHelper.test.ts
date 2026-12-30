@@ -6,10 +6,30 @@ describe("getMOTD", () => {
     expect(
       getMOTD({ ...DefaultSettings, serverName: "§aGreen §lBold" }, "json"),
     ).toEqual({
-      text: "Green ",
-      extra: [{ text: "Bold", bold: true, color: "green" }],
-      color: "green",
+      text: "",
+      extra: [
+        { text: "Green ", color: "green" },
+        { text: "Bold", bold: true, color: "green" },
+      ],
     });
+  });
+
+  it("does not leak styles past a reset code", () => {
+    expect(
+      getMOTD({ ...DefaultSettings, serverMOTD: "§a§lBold§r plain" }, "json"),
+    ).toEqual({
+      text: "",
+      extra: [
+        { text: "Bold", bold: true, color: "green" },
+        { text: " plain" },
+      ],
+    });
+  });
+
+  it("keeps a single styled segment flat", () => {
+    expect(
+      getMOTD({ ...DefaultSettings, serverMOTD: "§aGreen" }, "json"),
+    ).toEqual({ text: "Green", color: "green" });
   });
 
   it("omits empty component extras for an unformatted server name", () => {
