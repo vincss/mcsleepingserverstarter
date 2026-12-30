@@ -12,11 +12,12 @@
     "build": "npm run build:typescript && npm run build:bin",
     "build:typescript": "tsc",
     "build:bin": "node scripts/build-sea.mjs",
-    "test": "jest --runInBand",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
     "lint": "eslint . --ext .ts --fix",
     "format": "prettier --ignore-path .gitignore --write \"**/*.+(js|ts|json)\""
   },
   "dependencies": {
+    "@jsprismarine/raknet": "^0.28.0",
     "@sfirew/minecraft-motd-parser": "^1.1.6",
     "express": "^5.3.0",
     "express-handlebars": "^9.0.4",

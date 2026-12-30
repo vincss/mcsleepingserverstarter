@@ -3,7 +3,9 @@
   "exclude": ["node_modules", "plugins", "src/**/*.test.ts"],
   "compilerOptions": {
     "target": "ES2022",
-    "module": "commonjs",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "isolatedModules": true,
     "allowJs": true,
     "rootDir": "src",
     "outDir": "build",

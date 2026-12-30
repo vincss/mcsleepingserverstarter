@@ -14,7 +14,7 @@
 ## ✅ Compatible versions
 
 - Minecraft Java: clients using the standard Java handshake and login-start packets (account verification is not performed)
-- Bedrock: basic RakNet discovery and connection handling; clients are disconnected before world login
+- Bedrock: RakNet discovery and connection handling via JSPrismarine; clients are disconnected before world login
 
 ## 🧰 Features
 

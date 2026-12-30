@@ -1,32 +1,17 @@
-import { randomBytes } from "crypto";
-import { createSocket, RemoteInfo, Socket } from "dgram";
+import type {
+  RakNetListener as RakNetListenerType,
+  RakNetSession,
+} from "@jsprismarine/raknet" with { "resolution-mode": "import" };
 import { ISleepingServer } from "../sleepingServerInterface";
 import { Player, PlayerConnectionCallBackType } from "../sleepingTypes";
 import { Settings } from "../sleepingSettings";
 import { getLogger, LoggerType } from "../sleepingLogger";
-import {
-  createConnectionAccepted,
-  createDisconnectFrameSet,
-  createOpenConnectionReply1,
-  createOpenConnectionReply2,
-  createPong,
-  writeAck,
-} from "./sleepingBedrockProtocol";
-import { BedrockPacket, parseBedrockDatagram } from "./sleepingBedrockParser";
-
-type RakNetSession = {
-  outputSequenceNumber: number;
-  outputReliableIndex: number;
-  outputOrderingIndex: number;
-};
 
 export class SleepingBedrock implements ISleepingServer {
   private settings: Settings;
   private playerConnectionCallBack: PlayerConnectionCallBackType;
   private logger: LoggerType;
-  private server?: Socket;
-  private readonly serverGuid = randomBytes(8).readBigUInt64BE();
-  private sessions = new Map<string, RakNetSession>();
+  private server?: RakNetListenerType;
 
   constructor(
     settings: Settings,
@@ -39,148 +24,71 @@ export class SleepingBedrock implements ISleepingServer {
 
   init = async () => {
     this.logger.info(`[BedRock] Starting on ${this.settings.bedrockPort}`);
-    this.server = createSocket("udp4");
-    this.server.on("message", (message, remote) =>
-      this.onMessage(message, remote),
+    const { RakNetListener, ServerName } = await import("@jsprismarine/raknet");
+    const serverName = new ServerName(
+      {
+        getConfig: () => ({
+          getMotd: () => this.settings.serverName,
+          getGamemode: () => "Survival",
+          getMaxPlayers: () => this.settings.maxPlayers,
+        }),
+      },
+      { protocolVersion: 2225, minecraftVersions: ["1.26.60"] },
     );
-    this.server.on("error", (error) => {
+    serverName.setName(this.settings.serverName);
+    serverName.setPortV6(this.settings.bedrockPort ?? 19132);
+
+    this.server = new RakNetListener(
+      this.settings.maxPlayers,
+      false,
+      serverName,
+      {
+        info: (message: string) => this.logger.info(message),
+        warn: (message: string) => this.logger.warn(message),
+        error: (message: string) => this.logger.error(message),
+        verbose: (message: string) => this.logger.info(message),
+        debug: (message: string) => this.logger.info(message),
+        silly: (message: string) => this.logger.silly(message),
+      },
+    );
+    this.server.on("openConnection", (session: RakNetSession) =>
+      this.onConnection(session),
+    );
+    const server = this.server;
+    await new Promise<void>((resolve, reject) => {
+      const onListening = () => {
+        server.off("error", onError);
+        resolve();
+      };
+      const onError = (error: Error) => {
+        server.off("listening", onListening);
+        reject(error);
+      };
+      server.once("listening", onListening);
+      server.once("error", onError);
+      server.start("0.0.0.0", this.settings.bedrockPort ?? 19132);
+    }).catch((error: unknown) => {
+      this.logger.error("[BedRock] Init error", error);
+      server.kill();
+      this.server = undefined;
+      throw error;
+    });
+    server.on("error", (error: Error) => {
       this.logger.error("[BedRock] Socket error", error);
     });
-
-    await new Promise<void>((resolve, reject) => {
-      this.server?.once("listening", resolve);
-      this.server?.once("error", reject);
-      this.server?.bind(this.settings.bedrockPort, "0.0.0.0");
-    }).catch((error) => {
-      this.logger.error("[BedRock] Init error", error);
-    });
   };
 
-  onMessage = (message: Buffer, remote: RemoteInfo) => {
-    try {
-      const packet = parseBedrockDatagram(message);
-      if (!packet) {
-        return;
-      }
-
-      switch (packet.type) {
-        case "ping":
-          this.handlePing(packet, remote);
-          break;
-        case "open_connection_request_1":
-          this.send(
-            createOpenConnectionReply1(this.serverGuid, packet.mtuSize),
-            remote,
-          );
-          break;
-        case "open_connection_request_2":
-          this.handleOpenConnectionRequest2(packet.mtuSize, remote);
-          break;
-        case "frame_set":
-          this.handleFrameSet(packet, remote);
-          break;
-      }
-    } catch {
-      // Ignore malformed and unsupported datagrams.
-    }
-  };
-
-  private handlePing(
-    packet: Extract<BedrockPacket, { type: "ping" }>,
-    remote: RemoteInfo,
-  ) {
-    this.send(
-      createPong(
-        packet.timestamp,
-        this.serverGuid,
-        this.settings.serverName,
-        this.settings.maxPlayers,
-        this.settings.bedrockPort ?? 0,
-      ),
-      remote,
-    );
-  }
-
-  private handleOpenConnectionRequest2(mtuSize: number, remote: RemoteInfo) {
-    this.sessions.set(this.getSessionKey(remote), {
-      outputSequenceNumber: 0,
-      outputReliableIndex: 0,
-      outputOrderingIndex: 0,
-    });
-    this.send(
-      createOpenConnectionReply2(this.serverGuid, remote, mtuSize),
-      remote,
-    );
-  }
-
-  private handleFrameSet(
-    packet: Extract<BedrockPacket, { type: "frame_set" }>,
-    remote: RemoteInfo,
-  ) {
-    const key = this.getSessionKey(remote);
-    const session = this.sessions.get(key);
-    if (!session) {
-      return;
-    }
-
-    this.send(writeAck(packet.sequenceNumber), remote);
-    for (const controlPacket of packet.packets) {
-      switch (controlPacket.type) {
-        case "connection_request":
-          this.send(
-            createConnectionAccepted(
-              remote,
-              controlPacket.timestamp,
-              BigInt(Date.now()),
-              session.outputSequenceNumber++,
-              session.outputReliableIndex++,
-              session.outputOrderingIndex++,
-            ),
-            remote,
-          );
-          break;
-        case "new_incoming_connection":
-          this.disconnectClient(key, session, remote);
-          return;
-      }
-    }
-  }
-
-  private disconnectClient(
-    key: string,
-    session: RakNetSession,
-    remote: RemoteInfo,
-  ) {
-    this.send(
-      createDisconnectFrameSet(
-        session.outputSequenceNumber++,
-        session.outputReliableIndex++,
-        session.outputOrderingIndex++,
-      ),
-      remote,
-    );
-    this.sessions.delete(key);
+  private onConnection(session: RakNetSession) {
+    session.disconnect();
     this.logger.info(
-      `[BedRock] A player connected ${this.settings.hideIpInLogs ? "" : remote.address}`,
+      `[BedRock] A player connected ${this.settings.hideIpInLogs ? "" : session.rinfo.address}`,
     );
     this.playerConnectionCallBack(Player.bedrock());
   }
 
-  private send(message: Buffer, remote: RemoteInfo) {
-    this.server?.send(message, remote.port, remote.address);
-  }
-
-  private getSessionKey(remote: RemoteInfo) {
-    return `${remote.address}:${remote.port}`;
-  }
-
   close = async () => {
     this.logger.info(`[BedRock] Closing...`);
-    const server = this.server;
+    this.server?.kill();
     this.server = undefined;
-    this.sessions.clear();
-    if (server) {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
   };
 }

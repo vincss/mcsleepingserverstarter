@@ -17,7 +17,7 @@ serverName: "SleepingServer, waiting for his prince..."
 serverPort: 25565
 
 # The port of your Bedrock Edition server (0 to disable or add `#`) 
-#bedrockPort: 19132
+bedrockPort: 19132
 
 # Message shown when the server is off and someone is trying to connect
 loginMessage: "...Waking server up, come back in a minute..."
