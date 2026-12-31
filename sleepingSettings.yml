@@ -2,7 +2,9 @@
 # true to enable, false to disable
 
 # The name of your server.
-# You can specify (https://motd.gg) by using the `§` prefix.
+# You can specify (https://motd.gg) by using the `§` prefix,
+# or MiniMessage tags (https://docs.papermc.io/adventure/minimessage/format/), but not both in the same text.
+# This also applies to serverMOTD and loginMessage.
 serverName: "SleepingServer, waiting for his prince..."
 
 # The server name to display in Minecraft, defaults to serverName if not set

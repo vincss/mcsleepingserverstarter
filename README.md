@@ -92,13 +92,15 @@ Configure both Java and Bedrock listeners in `sleepingSettings.yml`.
 
 ### SleepingServerStarter config
 
+`serverName`, `serverMOTD` and `loginMessage` support [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) tags and `§` colour codes, see [Text formatting](#text-formatting).
+
 | Setting                     | Description                                                                                                                                                                                                                              | Default value                                   |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `serverName`                | The name of your server.<br>You can specify [colour codes](https://motd.gg) by using the `§` prefix.                                                                                                           | "SleepingServer, waiting for his prince..."     |
-| `serverMOTD`                | The MOTD to display for Minecraft Servers.<br>You can specify colour codes just as you can for `serverName`. Defaults to `serverName` if not set.                                                       | SleepingServer, waiting for his prince... [MOTD]      |
+| `serverName`                | The name of your server.<br>You can specify [colour codes](https://motd.gg) by using the `§` prefix, or use [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) tags (see [Text formatting](#text-formatting)).                                                                                                           | "SleepingServer, waiting for his prince..."     |
+| `serverMOTD`                | The MOTD to display for Minecraft Servers.<br>You can specify colour codes or MiniMessage tags just as you can for `serverName`. Defaults to `serverName` if not set.                                                       | SleepingServer, waiting for his prince... [MOTD]      |
 | `serverPort`                | The port of your Java Edition server (0 to disable)                                                                                                                                                                                      | 25565                                           |
 | `bedrockPort`               | The port of your Bedrock Edition server (0 to disable)                                                                                                                                                                                   | 19132                                           |
-| `loginMessage`              | Message shown when the server is off and someone is trying to connect                                                                                                                                                                    | "...Waking server up, come back in a minute..." |
+| `loginMessage`              | Message shown when the server is off and someone is trying to connect.<br>You can specify colour codes or MiniMessage tags just as you can for `serverName`.                                                                                                                                                                    | "...Waking server up, come back in a minute..." |
 | `maxPlayers`                | Maximum amount of players                                                                                                                                                                                                                | 20                                              |
 | `useNativeFiles`            | Use Minecraft `server.properties` to overwrite `serverPort`, `maxPlayers`, `useWhitelistFile`, and `useBlacklistFiles` properties                                                                                                        | false                                           |
 | `webPort`                   | Port for the Web-Gui                                                                                                                                                                                                                     | 0                                               |
@@ -124,6 +126,17 @@ Configure both Java and Bedrock listeners in `sleepingSettings.yml`.
 | `useBlacklistFiles`         | Use Minecraft `banned-ips.json` and `banned-players.json` to prevent players from waking up the server. Can be used together with `blackListedAddress` property                                                                          | false                                           |
 | `hideIpInLogs`              | Hide the ip from the remote player in the logs                                                                                                                                                                                           | false                                           |
 | `hideOnConnectionLogs`      | Hide 'A Prince has taken a quick peek' the logs                                                                                                                                                                                          | false                                           |
+
+#### Text formatting
+
+`serverName`, `serverMOTD` and `loginMessage` support two formats:
+
+- [MiniMessage](https://docs.papermc.io/adventure/minimessage/format/) tags, such as `<green>Online soon</green>`, `<#ff8800>` or `<gradient:red:blue>My Server</gradient>`. Unknown tags are displayed as plain text. Use `\\<` in a double-quoted setting to display a tag as is.
+- [Colour codes](https://motd.gg) with the `§` prefix, such as `§aOnline soon`.
+
+The format is detected automatically: a text containing `§` uses colour codes, and its MiniMessage tags are not converted. Do not mix both in the same text.
+
+Hex colours and gradients need Minecraft 1.16 or later, older clients get the nearest basic colour. Bedrock displays the text without MiniMessage styling. Click and hover tags have no effect.
 
 > Note: if you need to shutdown the program, simply input a `ctrl + c`, the program will shut down
 > normally afterwards
@@ -171,6 +184,8 @@ Give a ⭐️ if you like the project!
 [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://paypal.me/vincss)
 
 ## 📜 ChangeLog
+- Unreleased
+  - [Feature] Added MiniMessage support to serverName, serverMOTD and loginMessage
 - 2.0.0 
   - Replace protocol dependencies with lightweight Java and Bedrock connection handlers; organize protocol files by edition.
   - Replace packaging for node Single-executable application ( + UXP for Windows )

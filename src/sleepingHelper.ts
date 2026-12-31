@@ -8,6 +8,12 @@ import {
   textToJSON,
 } from "@sfirew/minecraft-motd-parser";
 import { getLogger } from "./sleepingLogger";
+import {
+  isLegacyText,
+  miniMessageToHTML,
+  miniMessageToJSON,
+  miniMessageToPlain,
+} from "./sleepingMiniMessage";
 import { AccessFileSettings, Settings } from "./sleepingSettings";
 import { AccessStatus, Player } from "./sleepingTypes";
 import { load } from "js-yaml";
@@ -78,12 +84,25 @@ export const getMOTD = (
   settings: Settings,
   outputType: "json" | "html" | "plain",
   forceServerName?: boolean,
+  protocolVersion?: number,
 ): string | object => {
   forceServerName = forceServerName ? true : false;
   const motd =
     forceServerName || !settings.serverMOTD
       ? settings.serverName
       : settings.serverMOTD;
+
+  if (!isLegacyText(motd)) {
+    switch (outputType) {
+      case "plain":
+        return miniMessageToPlain(motd);
+      case "html":
+        // This automatically escapes any HTML in the serverName to prevent XSS
+        return miniMessageToHTML(motd);
+      case "json":
+        return miniMessageToJSON(motd, protocolVersion);
+    }
+  }
 
   if (outputType === "plain") {
     return cleanCodes(motd);
@@ -118,6 +137,14 @@ export const getMOTD = (
   normalizeComponent(motdJson);
   return motdJson;
 };
+
+export const getLoginMessage = (
+  settings: Settings,
+  protocolVersion?: number,
+): object =>
+  isLegacyText(settings.loginMessage)
+    ? { text: settings.loginMessage }
+    : miniMessageToJSON(settings.loginMessage, protocolVersion);
 
 export const getMinecraftDirectory = (settings: Settings): string => {
   return settings.minecraftWorkingDirectory ?? process.cwd();
