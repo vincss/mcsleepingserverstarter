@@ -19,7 +19,10 @@ describe("getMOTD", () => {
       getMOTD({ ...DefaultSettings, serverMOTD: "§a§lBold§r plain" }, "json"),
     ).toEqual({
       text: "",
-      extra: [{ text: "Bold", bold: true, color: "green" }, { text: " plain" }],
+      extra: [
+        { text: "Bold", bold: true, color: "green" },
+        { text: " plain" },
+      ],
     });
   });
 
